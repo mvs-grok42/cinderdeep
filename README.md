@@ -4,6 +4,8 @@ An original roguelite Metroidvania made in [Godot](https://godotengine.org) 4.7.
 
 **[Play Cinderdeep](https://mvs-grok42.github.io/cinderdeep/)**
 
+The playable build is published automatically to that address from the user Pages repo [mvs-grok42.github.io](https://github.com/mvs-grok42/mvs-grok42.github.io) (GitHub project Pages on this repo cannot be turned on with the Actions token).
+
 Cinderdeep copies *gameplay ideas* from the roguelite-Metroidvania genre (hand-made rooms assembled in a new order each run, permadeath, a currency spent on permanent unlocks). It uses **no** names, characters, art, music, sound or text from any other game.
 
 ## Add to Home Screen (iPhone / iPad)

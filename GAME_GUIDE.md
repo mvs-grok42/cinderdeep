@@ -10,6 +10,9 @@ original (see `CREDITS.md`).
 It's built with **Godot 4.7.2** (Compatibility renderer) and exported as a **single-threaded Web build** that runs in
 Safari on iPhone and iPad and can be added to the home screen as a full-screen app.
 
+**Play it now:** [https://mvs-grok42.github.io/cinderdeep/](https://mvs-grok42.github.io/cinderdeep/)
+
+
 ---
 
 ## 1. Controls
@@ -131,6 +134,10 @@ a different host or URL starts a fresh save.
 ---
 
 ## 3. Playing on iPhone and iPad
+
+The live game is at **[https://mvs-grok42.github.io/cinderdeep/](https://mvs-grok42.github.io/cinderdeep/)**. Open that address in Safari on an iPhone or iPad.
+
+It is served from the user Pages repo [mvs-grok42/mvs-grok42.github.io](https://github.com/mvs-grok42/mvs-grok42.github.io), which publishes automatically. A workflow there rebuilds the web export from [mvs-grok42/cinderdeep](https://github.com/mvs-grok42/cinderdeep) and puts it under `/cinderdeep/`. (GitHub would not let the Actions token turn on project Pages on the `cinderdeep` repo itself; a `username.github.io` repo does not need that step.)
 
 ### Hosting requirements (read before hosting)
 - **HTTPS is required** for the home-screen app's offline support, the service worker and the manifest
