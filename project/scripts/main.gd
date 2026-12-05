@@ -5,6 +5,7 @@ extends Node
 const WorldScript := preload("res://scripts/world.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const TouchScript := preload("res://scripts/touch.gd")
+const MapView := preload("res://scripts/map_view.gd")
 
 var world = null
 var ui: CanvasLayer
@@ -36,11 +37,16 @@ func _ready() -> void:
 	ui.add_child(touch)
 	menu = Control.new()
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE   # empty during play: must not swallow taps on the HUD pause button
 	menu.theme = theme
 	ui.add_child(menu)
 	autotest = "--autotest" in OS.get_cmdline_user_args()
 	if autotest:
 		print("[autotest] starting")
+		await get_tree().process_frame
+		Sfx.unlock()
+		_run_autotest()
+	elif Game.debug_enabled and Game.debug_level != "":
 		await get_tree().process_frame
 		Sfx.unlock()
 		start_run()
@@ -155,12 +161,14 @@ func show_title() -> void:
 	_label(v, "CINDERDEEP", 26, Color(1, 0.65, 0.3))
 	var first := _button(v, "Begin Run", start_run)
 	_button(v, "Unlocks", show_unlocks)
+	if Game.debug_enabled:
+		_button(v, "Level select (debug)", show_level_select)
 	var s := Game.save
 	var stats := "Runs %d   Wins %d" % [int(s["runs"]), int(s["wins"])]
 	if float(s["best_time"]) > 0.0:
 		stats += "   Best %s" % _fmt_time(s["best_time"])
 	_label(v, stats, 10, Color(0.8, 0.7, 0.65))
-	_label(v, "Touch, keyboard (WASD/arrows, Space, J, K, L, Q, E) or gamepad", 8, Color(0.6, 0.55, 0.55))
+	_label(v, "Touch, keyboard (WASD/arrows, Space, J, K, L, I dash, Q, E, M map) or gamepad", 8, Color(0.6, 0.55, 0.55))
 	first.grab_focus()
 	_publish_btn("title", first)
 
@@ -182,6 +190,37 @@ func show_unlocks() -> void:
 			show_unlocks())
 	_button(v, "Back", show_title).grab_focus()
 
+## Debug builds only: every LDtk level, grouped by slot. Picking one plays that single room ("solo").
+func show_level_select() -> void:
+	_clear_menu()
+	var bgc := ColorRect.new()
+	bgc.color = Color(0.06, 0.03, 0.06, 0.92)
+	bgc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	menu.add_child(bgc)
+	var sc := ScrollContainer.new()
+	sc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sc.offset_left = 16 + Game.safe["left"]
+	sc.offset_right = -16 - Game.safe["right"]
+	sc.offset_top = 8
+	sc.offset_bottom = -8
+	menu.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	_label(v, "LDtk levels (%d) - tap to play one room" % Game.ldtk.levels.size(), 12, Color(1, 0.65, 0.3))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	v.add_child(grid)
+	for L in Game.ldtk.levels:
+		var id: String = L["id"]
+		var b := _button(grid, id, func():
+			Game.debug_level = id
+			Game.debug_solo = true
+			start_run())
+		b.custom_minimum_size = Vector2(140, 20)
+		b.add_theme_font_size_override("font_size", 8)
+	_button(v, "Back", show_title).grab_focus()
+
 func start_run() -> void:
 	Game.new_run()
 	if Game.debug_param == "sanctum":
@@ -191,9 +230,21 @@ func start_run() -> void:
 	if Game.debug_param in ["boss", "biome2"]:
 		Game.run["biome"] = 1
 		Game.run["skill"] = "bow"
-	start_biome(int(Game.run["biome"]))
+	var opts := {}
+	if Game.debug_enabled and Game.debug_level != "":
+		var li: int = Game.ldtk.level_by_id(Game.debug_level)
+		if li >= 0:
+			Game.run["biome"] = maxi(0, Game.BIOME_IDS.find(Game.ldtk.levels[li]["biome"]))
+			opts = {"level": Game.debug_level, "solo": Game.debug_solo}
+		else:
+			push_warning("no LDtk level '%s'" % Game.debug_level)
+	start_biome(int(Game.run["biome"]), opts)
 
-func start_biome(b: int) -> void:
+func announce_ability(a: String) -> void:
+	var ab: Dictionary = Game.ABILITIES[a]
+	hud.show_banner("%s found!  %s  (yours for every future run)" % [ab["name"], ab["desc"]])
+
+func start_biome(b: int, opts: Dictionary = {}) -> void:
 	_clear_menu()
 	_free_world()
 	get_tree().paused = false
@@ -201,7 +252,7 @@ func start_biome(b: int) -> void:
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 	move_child(world, 0)
-	world.setup(b)
+	world.setup(b, opts)
 	world.finished.connect(_on_world_finished)
 	hud.visible = true
 	touch.visible = Game.touch_mode
@@ -247,7 +298,7 @@ func show_sanctum() -> void:
 		Game.run["embers"] = 0
 		Game.run["flasks"] = Game.run["max_flasks"]
 		Game.run["biome"] = 1
-		start_biome(1))
+		start_biome(1, {"arrive": Game.run.get("arrive", {})}))
 	(first if first != null else go).grab_focus()
 
 func _buy(u: Dictionary) -> void:
@@ -320,7 +371,13 @@ func toggle_pause() -> void:
 	pause_menu.add_child(cc)
 	var v := VBoxContainer.new()
 	cc.add_child(v)
-	_label(v, "Paused", 20, Color(1, 0.65, 0.3))
+	_label(v, "Paused - %s" % Game.BIOMES[world.biome]["name"], 16, Color(1, 0.65, 0.3))
+	var mv := MapView.new()
+	mv.main = self
+	mv.big = true
+	var vs := get_viewport().get_visible_rect().size
+	mv.custom_minimum_size = Vector2(min(420.0, vs.x - 60.0 - Game.safe["left"] - Game.safe["right"]), min(150.0, vs.y - 120.0))
+	v.add_child(mv)
 	_button(v, "Resume", toggle_pause).grab_focus()
 	_button(v, "Abandon run", func(): end_run(false))
 	Game.publish_debug({"scene": "paused"})
@@ -335,65 +392,229 @@ func _notification(what: int) -> void:
 		toggle_pause()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause"):
+	if event.is_action_pressed("pause") or event.is_action_pressed("map"):
 		toggle_pause()
 	if not Sfx.unlocked and (event is InputEventKey or event is InputEventScreenTouch or event is InputEventMouseButton):
 		Sfx.unlock()
 
-# ------------------------------------------------------------------ headless self-test
+# ------------------------------------------------------------------ headless self-test (--autotest)
+## Scripted playthrough of the whole GridVania run with real inputs where it matters:
+## Crypt (passage door, Cinder Claws pickup, wall-jump climb to the exit) -> Sanctum -> Ramparts (Ember Dash
+## pickup, ladder climb, dash through a Breakable gate) -> Cinder Warden -> Victory door. Exit code 1 on failure.
+var at_fail := 0
+var _at_log_t := 0.0
+
+func _at(cond: bool, what: String) -> void:
+	print("[autotest] %s %s" % ["PASS" if cond else "FAIL", what])
+	if not cond:
+		at_fail += 1
+
+func _wait(sec: float) -> void:
+	await get_tree().create_timer(sec, true, true).timeout
+
+func _tap(action: String) -> void:
+	Input.action_press(action)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release(action)
+
+func _p():
+	return world.player if world != null and is_instance_valid(world.player) else null
+
+func _find_pickup(kind: String, key: String = "", val: String = ""):
+	for it in world.interactables:
+		if is_instance_valid(it) and it.kind == kind and (key == "" or str(it.data.get(key, "")) == val):
+			return it
+	return null
+
+func _room_rect(slot: String) -> Rect2:
+	for rm in world.rooms:
+		if rm["slot"] == slot:
+			return rm["rect"]
+	return Rect2()
+
 func _process(delta: float) -> void:
 	if not autotest:
 		return
-	at_t += delta
-	at_log_t -= delta
-	var p = world.player if world != null and is_instance_valid(world.player) else null
-	if at_log_t <= 0.0:
-		at_log_t = 1.0
-		if p:
-			print("[autotest] t=%.1f biome=%d pos=(%.0f,%.0f) hp=%.0f enemies=%d embers=%d weapon=%s skill=%s kills=%d" % [at_t,
-				world.biome, p.global_position.x, p.global_position.y, Game.run["hp"], world.enemies.size(),
-				Game.run["embers"], Game.run["weapon"], Game.run["skill"], Game.run["kills"]])
-		else:
-			print("[autotest] t=%.1f no world (menu)" % at_t)
-	# scripted input: run right, jump, attack, roll, skill
+	var p = _p()
 	if p:
-		p.iframes = max(p.iframes, 0.2) if at_stage < 2 else p.iframes
-		Input.action_press("move_right")
-		var phase := fmod(at_t, 1.0)
-		if phase < 0.05: Input.action_press("jump")
-		elif phase > 0.35: Input.action_release("jump")
-		if fmod(at_t, 0.3) < delta * 1.5: Input.action_press("attack")
-		else: Input.action_release("attack")
-		if fmod(at_t, 2.3) < delta * 1.5: Input.action_press("roll")
-		else: Input.action_release("roll")
-		if fmod(at_t, 1.7) < delta * 1.5: Input.action_press("skill")
-		else: Input.action_release("skill")
-		if world.focus != null and fmod(at_t, 0.5) < delta * 1.5:
-			print("[autotest] interact: ", world.interact_label())
-			world.focus.interact()
-	if at_stage == 0 and at_t > 15.0:
-		at_stage = 1
-		print("[autotest] forcing biome exit -> sanctum")
-		Game.add_embers(40)
-		if world: world.finish("exit")
-	elif at_stage == 1 and at_t > 16.0:
-		at_stage = 2
-		print("[autotest] buying + descending")
-		_buy(Game.UNLOCKS[0])
-		Game.run["biome"] = 1
-		start_biome(1)
-		world.player.position = world.arena_rect.position + Vector2(5 * 16, 15 * 16)
-	elif at_stage == 2 and at_t > 30.0:
-		at_stage = 3
-		print("[autotest] boss alive=%s hp=%s arena_started=%s" % [is_instance_valid(world.boss) if world else false,
-			world.boss.hp if world and is_instance_valid(world.boss) else -1, world.arena_started if world else false])
-		if world and is_instance_valid(world.boss):
-			world.boss.take_hit(9999, 1)
-	elif at_stage == 3 and at_t > 32.0:
-		at_stage = 4
-		print("[autotest] door active=%s" % (world.boss_door.active if world and world.boss_door else "n/a"))
-		if world: world.finish("victory")
-	elif at_stage == 4 and at_t > 33.0:
-		print("[autotest] save=", JSON.stringify(Game.save))
-		print("[autotest] DONE")
-		get_tree().quit()
+		p.iframes = max(p.iframes, 0.25)    # the test is about navigation, not combat
+		Game.run["hp"] = max(float(Game.run["hp"]), 40.0)
+	_at_log_t -= delta
+	if _at_log_t <= 0.0 and p:
+		_at_log_t = 2.0
+		print("[autotest]   biome=%d room=%s pos=(%.0f,%.0f) hp=%.0f enemies=%d visited=%d abilities=%s" % [world.biome,
+			world.rooms[world.cur_room]["id"] if world.cur_room >= 0 else "?", p.global_position.x, p.global_position.y,
+			Game.run["hp"], world.enemies.size(), Game.run["visited"].size(), Game.save["abilities"].keys()])
+
+func _find_shaft() -> int:
+	var li: int = world.chosen["C7"]
+	for x in range(1, int(Game.ldtk.levels[li]["cw"]) - 3):
+		var ok := true
+		for y in range(6, 13):
+			if Game.ldtk.cell(li, x - 1, y) != 1 or Game.ldtk.cell(li, x + 3, y) != 1 or Game.ldtk.cell(li, x, y) != 0 or Game.ldtk.cell(li, x + 2, y) != 0:
+				ok = false
+				break
+		if ok:
+			return x
+	return -1
+
+## Teleport to the bottom of the C7 shaft and spam wall-jumps for a few seconds. Returns the highest y reached.
+func _climb_attempt(sx: int, tries: int) -> float:
+	var c7: Rect2 = _room_rect("C7")
+	var p = _p()
+	world.teleport(c7.position + Vector2((sx + 1.5) * 16, 16 * 16))
+	await _wait(0.3)
+	var best_y: float = p.global_position.y
+	var dir := 1
+	for i in tries:
+		if p.wall_dir != 0:
+			dir = -p.wall_dir
+		Input.action_press("move_right" if dir < 0 else "move_left")   # lean into the wall we will hit
+		await _tap("jump")
+		await _wait(0.16)
+		Input.action_release("move_right")
+		Input.action_release("move_left")
+		best_y = min(best_y, p.global_position.y)
+		if p.global_position.y < c7.position.y + 5 * 16:
+			break
+	return best_y
+
+func _run_autotest() -> void:
+	var t0 := Time.get_ticks_msec()
+	Game.save["abilities"] = {}          # fresh character: no abilities yet
+	_at(Game.ldtk.ok and Game.ldtk.levels.size() >= 24, "LDtk loaded: %d levels, %d slots" % [Game.ldtk.levels.size(), Game.ldtk.slots.size()])
+	start_run()
+	await _wait(0.5)
+	_at(world.rooms.size() == 7, "Crypt assembled from %d slots: %s" % [world.rooms.size(), ", ".join(world.rooms.map(func(r): return r["id"]))])
+	_at(world.cur_room >= 0 and world.rooms[world.cur_room]["slot"] == "C1", "spawned at PlayerStart in C1")
+	# -- no claws yet: wall-jump must not work
+	_at(not Game.has_ability("WallJump"), "starts without Cinder Claws")
+	var sx := _find_shaft()
+	var c7: Rect2 = _room_rect("C7")
+	_at(sx > 0, "found the wall-jump shaft in %s at column %d" % [world.rooms[world.room_at(c7.get_center())]["id"], sx])
+	var y_noclaws: float = await _climb_attempt(sx, 12)
+	_at(y_noclaws > c7.position.y + 5 * 16, "without Claws the shaft cannot be climbed (best y=%.0f, ledge %.0f)" % [y_noclaws, c7.position.y + 80])
+	# -- passage door C1 -> C7
+	var lift = _find_pickup("door", "door_id", "lift")
+	world.teleport(lift.position + Vector2(-4, 0))
+	await _wait(0.3)
+	await _tap("interact")
+	await _wait(0.3)
+	_at(world.rooms[world.cur_room]["slot"] == "C7", "passage door (EntityRef) C1 -> C7, now in %s" % world.rooms[world.cur_room]["id"])
+	# -- walk into C4 and take the Claws (real walk over the last bit)
+	var shrine = _find_pickup("ability", "ability", "WallJump")
+	world.teleport(shrine.position + Vector2(-40, -4))
+	Input.action_press("move_right")
+	var ok_reach := false
+	for i in 120:
+		await get_tree().physics_frame
+		if world.focus == shrine:
+			ok_reach = true
+			break
+		if i % 20 == 10:
+			await _tap("jump")
+	Input.action_release("move_right")
+	await _tap("interact")
+	await _wait(0.2)
+	_at(ok_reach and Game.has_ability("WallJump"), "picked up Cinder Claws in %s (saved: %s)" % [world.rooms[world.cur_room]["id"], Game.save["abilities"].keys()])
+	var p = _p()
+	var best_y: float = await _climb_attempt(sx, 40)
+	var ledge_y := c7.position.y + 5 * 16
+	_at(best_y < ledge_y, "wall-jump climb: reached y=%.0f (ledge at %.0f, floor at %.0f)" % [best_y, ledge_y, c7.position.y + 256])
+	# step onto the ledge and walk to the exit door
+	var exit_door = _find_pickup("door", "kind", "BiomeExit")
+	if best_y < ledge_y:
+		var toward := "move_left" if exit_door.position.x < p.global_position.x else "move_right"
+		Input.action_press(toward)
+		Input.action_press("jump")
+		for i in 240:
+			await get_tree().physics_frame
+			if world.focus == exit_door:
+				break
+		Input.action_release(toward)
+		Input.action_release("jump")
+	else:
+		world.teleport(exit_door.position)
+		await _wait(0.2)
+	_at(world.focus == exit_door, "standing at the BiomeExit door")
+	await _tap("interact")
+	await _wait(0.4)
+	_at(world == null and Game.run["arrive"].get("slot", "") == "R1", "BiomeExit -> Sanctum, arrival target %s" % Game.run["arrive"])
+	Game.add_embers(40)
+	_buy(Game.UNLOCKS[0])
+	Game.run["embers"] = 0
+	Game.run["biome"] = 1
+	start_biome(1, {"arrive": Game.run["arrive"]})
+	await _wait(0.5)
+	_at(world.rooms.size() == 8 and world.rooms[world.cur_room]["slot"] == "R1", "Ramparts: %d slots, spawned at the Arrival door in %s" % [world.rooms.size(), world.rooms[world.cur_room]["id"]])
+	# -- Ember Dash
+	var dshrine = _find_pickup("ability", "ability", "Dash")
+	world.teleport(dshrine.position + Vector2(-6, 0))
+	await _wait(0.3)
+	await _tap("interact")
+	await _wait(0.2)
+	_at(Game.has_ability("Dash"), "picked up Ember Dash in %s" % world.rooms[world.cur_room]["id"])
+	# -- ladder: R6 floor -> up the ladder into R8
+	var r6: Rect2 = _room_rect("R6")
+	p = _p()
+	world.teleport(r6.position + Vector2(15.5 * 16, 16 * 16))
+	await _wait(0.3)
+	Input.action_press("move_up")
+	for i in 300:
+		await get_tree().physics_frame
+		if p.global_position.y < r6.position.y - 24:
+			break
+	Input.action_release("move_up")
+	_at(p.global_position.y < r6.position.y - 24, "climbed the ladder R6 -> %s (y=%.0f, R6 top=%.0f)" % [world.rooms[world.cur_room]["id"], p.global_position.y, r6.position.y])
+	# -- dash through the Breakable gate at the R5 -> R6 door
+	var gate = null
+	for g in world.gates:
+		if is_instance_valid(g) and r6.has_point(g.rect.get_center()):
+			gate = g
+	var r5: Rect2 = _room_rect("R5")
+	world.teleport(Vector2(r5.end.x - 20, r5.position.y + 16 * 16))
+	await _wait(0.4)
+	_at(gate != null and gate.solid, "R6 Breakable gate is closed")
+	Input.action_press("move_right")
+	for i in 30:
+		await get_tree().physics_frame
+	var blocked_x: float = p.global_position.x
+	_at(blocked_x < gate.rect.position.x, "walking right is blocked by the gate (x=%.0f, gate at %.0f)" % [blocked_x, gate.rect.position.x])
+	await _tap("dash")
+	for i in 90:
+		await get_tree().physics_frame
+	Input.action_release("move_right")
+	_at(not is_instance_valid(gate) or not gate.solid, "Ember Dash smashed the gate")
+	_at(p.global_position.x > r6.position.x + 4 * 16, "crossed into R6 (x=%.0f)" % p.global_position.x)
+	# -- boss
+	var ar: Rect2 = world.arena_rect
+	world.teleport(Vector2(ar.position.x + 2 * 16, ar.position.y + 15 * 16 - 1))
+	Input.action_press("move_right")
+	for i in 120:
+		await get_tree().physics_frame
+		if world.arena_started:
+			break
+	Input.action_release("move_right")
+	_at(world.arena_started, "boss arena sealed, Warden awake")
+	_at(is_instance_valid(world.boss_door) and not world.boss_door.active, "Victory door locked while the Warden lives")
+	await _wait(3.0)
+	var hits := 0
+	while is_instance_valid(world.boss) and hits < 200:
+		world.boss.take_hit(40, 1)
+		hits += 1
+		await _wait(0.05)
+	await _wait(0.5)
+	_at(world.boss == null and world.boss_door.active, "Warden defeated, Victory door open")
+	world.teleport(world.boss_door.position)
+	await _wait(0.3)
+	var visited: int = Game.run["visited"].size()
+	await _tap("interact")
+	await _wait(0.4)
+	_at(world == null, "Victory door -> run summary")
+	_at(visited >= 8, "map: %d rooms visited this run" % visited)
+	_at(int(Game.save["wins"]) >= 1 and Game.save["abilities"].has("Dash"), "save: wins=%d abilities=%s (persist)" % [int(Game.save["wins"]), Game.save["abilities"].keys()])
+	print("[autotest] variants this run: ", JSON.stringify(Game.run["variants"]))
+	print("[autotest] %s in %.1fs (%d failures)" % ["ALL PASSED" if at_fail == 0 else "FAILED", (Time.get_ticks_msec() - t0) / 1000.0, at_fail])
+	print("[autotest] DONE")
+	get_tree().quit(1 if at_fail else 0)
