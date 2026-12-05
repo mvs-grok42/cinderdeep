@@ -1,0 +1,197 @@
+[
+ {
+  "device": "iphone",
+  "query": "",
+  "boot_s": 1.6,
+  "start": {
+   "biome": 0,
+   "boss": false,
+   "enemies": 18,
+   "fps": 37,
+   "hp": 100,
+   "scene": "world",
+   "vx": 0,
+   "x": 72,
+   "y": 256
+  },
+  "after_stick_1.2s": {
+   "biome": 0,
+   "boss": false,
+   "enemies": 18,
+   "fps": 33,
+   "hp": 100,
+   "scene": "world",
+   "vx": 125,
+   "x": 281.3,
+   "y": 255.9
+  },
+  "during_jump": {
+   "biome": 0,
+   "boss": false,
+   "enemies": 18,
+   "fps": 31,
+   "hp": 100,
+   "scene": "world",
+   "vx": 125,
+   "x": 381.3,
+   "y": 198.5
+  },
+  "after_attacks": {
+   "biome": 0,
+   "boss": false,
+   "enemies": 18,
+   "fps": 28,
+   "hp": 100,
+   "scene": "world",
+   "vx": 125,
+   "x": 980.7,
+   "y": 255.9
+  },
+  "after_release": {
+   "biome": 0,
+   "boss": false,
+   "enemies": 18,
+   "fps": 31,
+   "hp": 100,
+   "scene": "world",
+   "vx": 0,
+   "x": 1038.9,
+   "y": 255.9
+  },
+  "moved_px": 209.3,
+  "touch_moves_player": true,
+  "kept_walking_while_tapping_other_buttons": true,
+  "jumped": true,
+  "console_errors": []
+ },
+ {
+  "device": "ipad10",
+  "query": "",
+  "boot_s": 1.4,
+  "start": {
+   "biome": 0,
+   "boss": false,
+   "enemies": 19,
+   "fps": 35,
+   "hp": 100,
+   "scene": "world",
+   "vx": 0,
+   "x": 72,
+   "y": 256
+  },
+  "after_stick_1.2s": {
+   "biome": 0,
+   "boss": false,
+   "enemies": 19,
+   "fps": 38,
+   "hp": 100,
+   "scene": "world",
+   "vx": 93.3,
+   "x": 202,
+   "y": 255.9
+  },
+  "during_jump": {
+   "biome": 0,
+   "boss": false,
+   "enemies": 19,
+   "fps": 38,
+   "hp": 100,
+   "scene": "world",
+   "vx": 93.3,
+   "x": 273.6,
+   "y": 196.3
+  },
+  "after_attacks": {
+   "biome": 0,
+   "boss": false,
+   "enemies": 19,
+   "fps": 36,
+   "hp": 80,
+   "scene": "world",
+   "vx": 93.3,
+   "x": 662.6,
+   "y": 255.9
+  },
+  "after_release": {
+   "biome": 0,
+   "boss": false,
+   "enemies": 19,
+   "fps": 30,
+   "hp": 80,
+   "scene": "world",
+   "vx": 0,
+   "x": 698.5,
+   "y": 255.9
+  },
+  "moved_px": 130,
+  "touch_moves_player": true,
+  "kept_walking_while_tapping_other_buttons": true,
+  "jumped": true,
+  "console_errors": []
+ },
+ {
+  "device": "ipad10",
+  "query": "?debug=boss",
+  "boot_s": 1.5,
+  "start": {
+   "biome": 1,
+   "boss": true,
+   "enemies": 24,
+   "fps": 29,
+   "hp": 83.2,
+   "scene": "world",
+   "vx": 76.7,
+   "x": 2647.5,
+   "y": 534
+  },
+  "after_stick_1.2s": {
+   "biome": 1,
+   "boss": true,
+   "enemies": 24,
+   "fps": 32,
+   "hp": 69.2,
+   "scene": "world",
+   "vx": 150,
+   "x": 2800.8,
+   "y": 529.3
+  },
+  "during_jump": {
+   "biome": 1,
+   "boss": true,
+   "enemies": 24,
+   "fps": 37,
+   "hp": 69.2,
+   "scene": "world",
+   "vx": 93.3,
+   "x": 2879.3,
+   "y": 495.3
+  },
+  "after_attacks": {
+   "biome": 1,
+   "boss": true,
+   "enemies": 24,
+   "fps": 39,
+   "hp": 69.2,
+   "scene": "world",
+   "vx": 93.3,
+   "x": 3300.8,
+   "y": 543.9
+  },
+  "after_release": {
+   "biome": 1,
+   "boss": true,
+   "enemies": 24,
+   "fps": 35,
+   "hp": 69.2,
+   "scene": "world",
+   "vx": 0,
+   "x": 3307,
+   "y": 544
+  },
+  "moved_px": 153.3,
+  "touch_moves_player": true,
+  "kept_walking_while_tapping_other_buttons": true,
+  "jumped": true,
+  "console_errors": []
+ }
+]
