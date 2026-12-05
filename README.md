@@ -57,6 +57,16 @@ Two biomes (the Sunken Crypt and the Ember Ramparts) built from 14 hand-made roo
 
 A detailed inventory is in [CREDITS.md](CREDITS.md).
 
+## Binary files in this repository
+
+GitHub's file API (used to publish this repo) accepts text only, so art, sound, screenshots, the PDF guide and the web build's `.wasm` / `.pck` are stored as split base64 in `encoded/`. After a fresh clone, restore them with:
+
+```bash
+./tools/decode-binaries.sh
+```
+
+The GitHub Pages deploy workflow does this automatically before publishing `docs/`.
+
 ## Building from source
 
 The Godot project lives in `project/`. Export presets target a single-threaded Web build (Compatibility renderer, no SharedArrayBuffer / COOP / COEP headers) and a Linux desktop build. See [GAME_GUIDE.md](GAME_GUIDE.md) section 5 for the exact commands. The playable build served by GitHub Pages is the contents of `docs/`.

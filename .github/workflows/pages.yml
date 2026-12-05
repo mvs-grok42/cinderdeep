@@ -1,5 +1,6 @@
-# Deploy docs/ to GitHub Pages. Also tries to enable Pages on first run
-# (the GITHUB_TOKEN can do this on a user-owned public repo).
+# Reconstruct docs/ binaries and deploy to GitHub Pages.
+# Also tries to enable Pages on first run (GITHUB_TOKEN can do this on a
+# user-owned public repo).
 name: Deploy Pages
 on:
   push:
@@ -20,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Reconstruct binary files
+        run: cat encoded/binaries.tar.*.b64 | base64 -d | tar -xf -
       - name: Enable GitHub Pages if needed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
