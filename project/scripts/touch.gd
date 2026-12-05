@@ -13,13 +13,13 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for d in [["attack", "ATK", 22.0], ["jump", "JUMP", 20.0], ["roll", "ROLL", 16.0], ["skill", "SKILL", 16.0],
-			["heal", "HEAL", 13.0], ["interact", "USE", 14.0]]:
+			["heal", "HEAL", 13.0], ["interact", "USE", 14.0], ["dash", "DASH", 15.0]]:
 		buttons.append({"action": d[0], "label": d[1], "r": d[2], "c": Vector2.ZERO, "idx": -1})
 
 func _layout() -> void:
 	var base := Vector2(size.x - 12.0 - Game.safe["right"], size.y - 12.0 - Game.safe["bottom"])
 	var offs := {"attack": Vector2(-30, -32), "jump": Vector2(-82, -20), "roll": Vector2(-28, -86),
-		"skill": Vector2(-76, -72), "heal": Vector2(-126, -18), "interact": Vector2(-122, -60)}
+		"skill": Vector2(-76, -72), "heal": Vector2(-126, -18), "interact": Vector2(-122, -60), "dash": Vector2(-24, -134)}
 	for b in buttons:
 		b["c"] = base + offs[b["action"]]
 
@@ -29,6 +29,8 @@ func _default_stick() -> Vector2:
 func _btn_at(p: Vector2) -> Variant:
 	for b in buttons:
 		if b["action"] == "interact" and not _use_visible():
+			continue
+		if b["action"] == "dash" and not Game.has_ability("Dash"):
 			continue
 		if p.distance_to(b["c"]) <= b["r"] + 8.0:
 			return b
@@ -128,6 +130,8 @@ func _draw() -> void:
 	draw_circle(o + (k - o).limit_length(STICK_R), 13.0, Color(1, 0.75, 0.45, 0.45))
 	for b in buttons:
 		if b["action"] == "interact" and not _use_visible():
+			continue
+		if b["action"] == "dash" and not Game.has_ability("Dash"):
 			continue
 		var pressed: bool = b["idx"] != -1
 		var c: Vector2 = b["c"]
