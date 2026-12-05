@@ -1,12 +1,12 @@
 # Cinderdeep
 
-An original roguelite Metroidvania made in [Godot](https://godotengine.org) 4.7.2. Play it in the browser; it is built for iPhone and iPad Safari and can be added to the home screen as a full-screen app.
+An original roguelite GridVania made in [Godot](https://godotengine.org) 4.7.2, with every room authored in [LDtk](https://ldtk.io) 1.5.3. Play it in the browser; it is built for iPhone and iPad Safari and can be added to the home screen as a full-screen app.
 
 **[Play Cinderdeep](https://mvs-grok42.github.io/cinderdeep/)**
 
 The playable build is published automatically to that address from the user Pages repo [mvs-grok42.github.io](https://github.com/mvs-grok42/mvs-grok42.github.io) (GitHub project Pages on this repo cannot be turned on with the Actions token).
 
-Cinderdeep copies *gameplay ideas* from the roguelite-Metroidvania genre (hand-made rooms assembled in a new order each run, permadeath, a currency spent on permanent unlocks). It uses **no** names, characters, art, music, sound or text from any other game.
+Cinderdeep copies *gameplay ideas* from the roguelite-Metroidvania genre (a fixed map whose rooms change between runs, abilities that open new routes, permadeath, a currency spent on permanent unlocks). It uses **no** names, characters, art, music, sound or text from any other game.
 
 ## Add to Home Screen (iPhone / iPad)
 
@@ -23,12 +23,14 @@ Turn Portrait Orientation Lock off in Control Center so the phone can rotate. If
 
 - **Virtual stick** — touch anywhere on the left half of the screen (below the HUD). The stick appears under your thumb. Hold down and press JUMP to drop through a wooden platform.
 - **ATK** — melee attack. Tap repeatedly for the combo.
-- **JUMP** — hold longer for a higher jump. Press again in the air to double-jump, or while sliding down a wall to wall-jump.
+- **JUMP** — hold longer for a higher jump. Press again in the air to double-jump. Once you have the Cinder Claws, press it while sliding down a wall to wall-jump.
+- **DASH** — appears once you have the Ember Dash. A quick burst forward that also smashes cracked walls.
 - **ROLL** — dodge-roll (briefly invulnerable).
 - **SKILL** — secondary skill (bow or firebomb), with a cooldown ring.
 - **HEAL** — drink a health flask (50% of max health). The number is how many flasks you have left.
 - **USE** — appears next to a chest, item or door.
-- **Pause** — top right.
+- **Pause** — top right. Opens the map of the biome.
+- Hold the stick up or down on a ladder to climb.
 
 All of these are multitouch, so you can keep moving while you attack, jump or roll.
 
@@ -43,13 +45,18 @@ All of these are multitouch, so you can keep moving while you attack, jump or ro
 | Skill | K or V |
 | Heal | Q or H |
 | Use | E or F |
+| Dash | I or N |
+| Climb | W/S or Up/Down |
+| Map | M or Tab |
 | Pause | Esc or P |
 
-A gamepad also works (A jump, X attack, B or RB roll, RT skill, LB heal, Y use, Start pause), including MFi / Xbox / PlayStation controllers in iOS Safari.
+A gamepad also works (A jump, X attack, B or RB roll, RT skill, LT dash, LB heal, Y use, Back map, Start pause), including MFi / Xbox / PlayStation controllers in iOS Safari.
 
 ## What's in this version
 
-Two biomes (the Sunken Crypt and the Ember Ramparts) built from 14 hand-made rooms; run, variable-height jump, double jump, wall-slide and wall-jump; a dodge-roll; three weapons (sword, spear, twin daggers) and two skills (bow, firebomb); three enemy types plus a mini-boss, the Cinder Warden; health flasks; embers spent between biomes on five permanent unlocks; death that sends you back to the start. See [GAME_GUIDE.md](GAME_GUIDE.md) for the full write-up, including how to edit rooms and how to make a native iOS (TestFlight) build later.
+A fixed GridVania map of **15 rooms** in two biomes (the Sunken Crypt and the Ember Ramparts). Every room has 2-3 hand-made **variants** (32 in total), and each run picks one per room. Two **abilities** are found in the world and kept forever, even after death: the **Cinder Claws** (wall-slide and wall-jump), needed to climb out of the Crypt, and the **Ember Dash**, which smashes the cracked wall guarding the boss. They also open shortcuts and secret alcoves. You also get ladders, ember-brazier checkpoints, a minimap and a pause map that fills in as you explore, three weapons and two skills, three enemy types with elites, the Cinder Warden boss, health flasks, and embers spent between biomes on five permanent unlocks. Death sends you back to the start.
+
+Rooms are edited in LDtk ([`project/levels/cinderdeep.ldtk`](project/levels/cinderdeep.ldtk)), and the game reads that file directly. See [LDTK_GODOT_WORKFLOW.md](LDTK_GODOT_WORKFLOW.md) for the editing workflow, and [GAME_GUIDE.md](GAME_GUIDE.md) for the full game write-up.
 
 ## Credits and licenses
 
