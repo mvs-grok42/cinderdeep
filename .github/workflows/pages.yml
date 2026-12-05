@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Reconstruct binary files
-        run: cat encoded/binaries.tar.*.b64 | base64 -d | tar -xf -
+        run: cat encoded/binaries.tar.*.b64 | base64 -d | tar -xzf -
       # enablement: true asks this official action to create the Pages site
       # (GITHUB_TOKEN cannot call the Pages admin API directly).
       - uses: actions/configure-pages@v5
