@@ -1,6 +1,7 @@
 extends CharacterBody2D
-## The Wick: run, variable jump, double jump, wall-slide/wall-jump, dodge-roll (i-frames),
-## melee combos, a cooldown skill, health flasks.
+## The Wick: run, variable jump, double jump, dodge-roll (i-frames), melee combos, a cooldown skill, flasks,
+## ladders. Found abilities (kept between runs): Cinder Claws = wall-slide/wall-jump, Ember Dash = air dash
+## that smashes Breakable AbilityGates.
 
 const RUN := 125.0
 const ACCEL := 1100.0
@@ -9,6 +10,9 @@ const JUMP := 320.0
 const MAX_FALL := 420.0
 const ROLL_SPEED := 240.0
 const ROLL_TIME := 0.32
+const DASH_SPEED := 390.0
+const DASH_TIME := 0.17
+const CLIMB := 95.0
 
 var world
 var facing := 1
@@ -34,6 +38,12 @@ var atk_hit := {}
 var atk_lunged := false
 var sprite: Sprite2D
 var was_on_floor := true
+var dash_t := 0.0
+var dash_cd := 0.0
+var dash_dir := 1
+var air_dash := true
+var climbing := false
+var _ladder := Rect2()
 
 func _ready() -> void:
 	collision_layer = 4
@@ -63,10 +73,11 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0, 300 * delta)
 		move_and_slide()
 		return
-	for v in ["coyote", "jump_buf", "wall_lock", "roll_cd", "iframes", "hurt_lock", "skill_cd", "drop_t"]:
+	for v in ["coyote", "jump_buf", "wall_lock", "roll_cd", "iframes", "hurt_lock", "skill_cd", "drop_t", "dash_cd"]:
 		set(v, max(0.0, get(v) - delta))
-	if drop_t <= 0.0 and not get_collision_mask_value(2):
+	if drop_t <= 0.0 and not climbing and not get_collision_mask_value(2):
 		set_collision_mask_value(2, true)
+	var claws := Game.has_ability("WallJump")
 	var ax := Input.get_axis("move_left", "move_right")
 	if abs(ax) < 0.3:
 		ax = 0.0
@@ -75,14 +86,77 @@ func _physics_process(delta: float) -> void:
 	if on_floor:
 		coyote = 0.1
 		air_jumps = 1
+		air_dash = true
 		if not was_on_floor:
 			sprite.scale = Vector2(1.25, 0.8)
 	was_on_floor = on_floor
 	wall_dir = 0
-	if not on_floor and is_on_wall():
+	if claws and not on_floor and is_on_wall():
 		wall_dir = -int(sign(get_wall_normal().x))
 	if Input.is_action_just_pressed("jump"):
 		jump_buf = 0.12
+
+	# ---- ember dash (ability)
+	if Input.is_action_just_pressed("dash") and Game.has_ability("Dash") and dash_cd <= 0.0 and dash_t <= 0.0 \
+			and hurt_lock <= 0.0 and (on_floor or air_dash or climbing):
+		if ax != 0.0:
+			facing = int(sign(ax))
+		dash_dir = facing
+		dash_t = DASH_TIME
+		dash_cd = 0.45
+		iframes = max(iframes, DASH_TIME + 0.05)
+		air_dash = on_floor
+		climbing = false
+		atk_i = -1
+		Sfx.play("roll", 0.0, 2.0)
+		world.fx_burst(global_position + Vector2(0, -8), Color(1, 0.5, 0.2, 0.9), 10, 70)
+	if dash_t > 0.0:
+		dash_t -= delta
+		velocity = Vector2(dash_dir * DASH_SPEED, 0.0)
+		_smash_gates()
+		move_and_slide()
+		if dash_t <= 0.0:
+			velocity.x *= 0.45
+		if int(dash_t * 60.0) % 2 == 0:
+			world.fx_burst(global_position + Vector2(-dash_dir * 6, -9), Color(1, 0.6, 0.25, 0.6), 2, 20)
+		_check_hazards()
+		_animate()
+		return
+
+	# ---- ladders
+	var up := Input.get_action_strength("move_up") > 0.6
+	_ladder = world.ladder_at(global_position + Vector2(0, -1 if climbing else -6))
+	if _ladder.size == Vector2.ZERO and down:
+		_ladder = world.ladder_at(global_position + Vector2(0, 4))
+	if not climbing and _ladder.size != Vector2.ZERO and (up or (down and not on_floor) or (down and _ladder.end.y > global_position.y + 2)):
+		climbing = true
+		set_collision_mask_value(2, false)
+	if climbing:
+		if _ladder.size == Vector2.ZERO or jump_buf > 0.0:
+			climbing = false
+			set_collision_mask_value(2, true)
+			if jump_buf > 0.0 and hurt_lock <= 0.0:
+				_jump(JUMP * 0.8)
+				velocity.x = ax * RUN
+		else:
+			var vy := 0.0
+			if up: vy = -CLIMB
+			elif down: vy = CLIMB
+			# stop at the top of the ladder instead of floating above it
+			if vy < 0.0 and global_position.y - 2.0 <= _ladder.position.y and world.ladder_at(_ladder.position + Vector2(_ladder.size.x / 2.0, -4)).size == Vector2.ZERO:
+				vy = 0.0
+			velocity = Vector2(ax * RUN * 0.5, vy)
+			position.x = move_toward(position.x, _ladder.get_center().x, 120.0 * delta)
+			move_and_slide()
+			if is_on_floor() and down:
+				climbing = false
+				set_collision_mask_value(2, true)
+			air_jumps = 1
+			air_dash = true
+			_update_attack(delta)
+			_check_hazards()
+			_animate()
+			return
 
 	# ---- roll
 	if Input.is_action_just_pressed("roll") and roll_cd <= 0.0 and roll_t <= 0.0 and hurt_lock <= 0.0:
@@ -153,6 +227,14 @@ func _physics_process(delta: float) -> void:
 	_update_attack(delta)
 	_check_hazards()
 	_animate()
+
+func _smash_gates() -> void:
+	var r := hurt_rect().grow(2.0)
+	r.position.x += dash_dir * 6.0
+	for g in world.gates:
+		if is_instance_valid(g) and g.solid and g.mode == "Breakable" and g.rect.intersects(r):
+			g.smash()
+			world.hitstop(0.06)
 
 func _jump(v: float) -> void:
 	velocity.y = -v
@@ -251,7 +333,7 @@ func heal(amount: float) -> void:
 	world.fx_burst(global_position + Vector2(0, -10), Color(0.5, 1, 0.5), 10, 60)
 
 func take_damage(dmg: float, from_x: float) -> void:
-	if dead or iframes > 0.0 or roll_t > 0.0:
+	if dead or iframes > 0.0 or roll_t > 0.0 or dash_t > 0.0:
 		return
 	Game.run["hp"] = max(0.0, float(Game.run["hp"]) - dmg)
 	iframes = 0.9
@@ -298,6 +380,11 @@ func _animate() -> void:
 	elif roll_t > 0.0:
 		n = "player_roll_0"
 		rot = (ROLL_TIME - roll_t) / ROLL_TIME * TAU * facing
+	elif dash_t > 0.0:
+		n = "player_jump_0"
+		rot = 0.25 * facing
+	elif climbing:
+		n = "player_wall_0" if int(position.y / 8.0) % 2 == 0 else "player_jump_0"
 	elif atk_i >= 0:
 		n = "player_attack_0"
 	elif not is_on_floor():

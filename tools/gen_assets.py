@@ -168,7 +168,7 @@ BIOMES = [
     dict(stone='6a3e34', stone_l='8e5643', stone_d='3d2320', bg='2a1716', bg_l='361e1b', accent='ff8a3c', plat='7a5a40'),
 ]
 def tile_set():
-    T = 16; cols = 7; im = Image.new('RGBA', (T*cols, T*len(BIOMES)), (0,0,0,0)); rnd = random.Random(3)
+    T = 16; cols = 8; im = Image.new('RGBA', (T*cols, T*len(BIOMES)), (0,0,0,0)); rnd = random.Random(3)
     for r, b in enumerate(BIOMES):
         oy = r*T
         def px(x,y,c): im.putpixel((x,oy+y) if False else (x,y+oy), c)
@@ -199,6 +199,10 @@ def tile_set():
                     d.line([(0,y),(15,y)], fill=C(b['bg_l'])); d.line([(off,y),(off,y+7)], fill=C(b['bg_l']))
                 if kind == 5:
                     d.rectangle([5,3,10,12], fill=C('0c0a12')); d.line([(7,3),(7,12)], fill=C(b['bg_l'])); d.line([(5,7),(10,7)], fill=C(b['bg_l']))
+            elif kind == 7:   # ladder (drawn over the background wall)
+                d.rectangle([0,0,15,15], fill=C(b['bg']))
+                d.rectangle([2,0,3,15], fill=C(b['plat'])); d.rectangle([12,0,13,15], fill=C(b['plat']))
+                for y in range(2,16,5): d.rectangle([2,y,13,y+1], fill=C('c0a080'))
             elif kind == 6:
                 d.rectangle([0,0,15,15], fill=C(b['bg']))
                 d.rectangle([6,6,9,12], fill=C('5a4030')); d.ellipse([5,1,10,7], fill=C(b['accent'])); d.ellipse([6,3,9,6], fill=C('fff2a8'))
