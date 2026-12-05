@@ -1,0 +1,6 @@
+web-export/
+linux-export/
+test-shots/
+packages/
+project/.godot/
+__pycache__/
