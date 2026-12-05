@@ -1,8 +1,12 @@
 extends Control
 ## In-run HUD: health, flasks, embers, weapon/skill (with cooldown), biome + timer, boss bar, interact prompt.
 
+const MapView := preload("res://scripts/map_view.gd")
 var main
 var pause_btn: Button
+var minimap: Control
+var banner := ""
+var banner_t := 0.0
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -14,10 +18,22 @@ func _ready() -> void:
 	pause_btn.flat = false
 	pause_btn.pressed.connect(func(): main.toggle_pause())
 	add_child(pause_btn)
+	minimap = MapView.new()
+	minimap.main = main
+	add_child(minimap)
 
-func _process(_d: float) -> void:
+func show_banner(text: String) -> void:
+	banner = text
+	banner_t = 3.5
+
+func _process(d: float) -> void:
+	banner_t = max(0.0, banner_t - d)
 	if visible:
 		pause_btn.position = Vector2(size.x - 32 - Game.safe["right"], 6 + Game.safe["top"])
+		if main.world != null:
+			var ms: Vector2 = minimap.map_size(main.world)
+			minimap.size = ms
+			minimap.position = Vector2(size.x - 40.0 - Game.safe["right"] - ms.x, 34 + Game.safe["top"])
 		queue_redraw()
 
 func _txt(pos: Vector2, s: String, fs := 10, col := Color(1, 0.93, 0.85), align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
@@ -54,6 +70,27 @@ func _draw() -> void:
 		_slot(Vector2(sx + 22, y0 + 12), Game.SKILLS[sk]["icon"], cd)
 	else:
 		_slot(Vector2(sx + 22, y0 + 12), "", 0.0)
+	# abilities found (persist between runs)
+	var ax := sx + 48
+	for a in Game.ABILITIES:
+		var have := Game.has_ability(a)
+		var col: Color = Game.ABILITIES[a]["color"]
+		var c := Vector2(ax + 6, y0 + 22)
+		draw_circle(c, 6.0, Color(0, 0, 0, 0.6))
+		draw_arc(c, 6.0, 0, TAU, 16, col if have else Color(0.4, 0.4, 0.4, 0.6), 1.0)
+		if have:
+			if a == "WallJump":
+				for i in 3: draw_line(c + Vector2(-3 + i * 3, -3), c + Vector2(-4 + i * 3, 3), col, 1.0)
+			else:
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-3, -3), c + Vector2(4, 0), c + Vector2(-3, 3)]), col)
+		ax += 15
+	# room name
+	if w.cur_room >= 0:
+		_txt(Vector2(0, size.y - 6 - Game.safe["bottom"]), w.rooms[w.cur_room]["name"], 8, Color(0.85, 0.8, 0.75, 0.7), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	if banner_t > 0.0:
+		var a: float = clamp(banner_t, 0.0, 1.0)
+		draw_rect(Rect2(0, size.y * 0.18, size.x, 30), Color(0.05, 0.03, 0.05, 0.75 * a))
+		_txt(Vector2(0, size.y * 0.18 + 19), banner, 12, Color(1, 0.85, 0.5, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	# biome + time
 	var t: float = Game.run["time"]
 	var rx: float = size.x - 40.0 - Game.safe["right"]

@@ -4,6 +4,9 @@ extends CharacterBody2D
 var kind := "shambler"
 var world
 var tier := 0
+var hp_override := 0.0   # LDtk Enemy.hp
+var elite := false       # LDtk Enemy.elite
+var difficulty := 1      # LDtk level field
 var hp := 30.0
 var max_hp := 30.0
 var dmg := 12.0
@@ -30,6 +33,12 @@ func _ready() -> void:
 			max_hp = 16.0 * mult; dmg = 8.0 * dmult; size = Vector2(10, 12); speed = 70.0 + 10.0 * tier
 		"archer":
 			max_hp = 22.0 * mult; dmg = 10.0 * dmult; size = Vector2(10, 20)
+	max_hp *= 1.0 + 0.06 * float(maxi(0, difficulty - 1))
+	if hp_override > 0.0:
+		max_hp = hp_override
+	if elite:
+		max_hp *= 1.6
+		dmg *= 1.3
 	hp = max_hp
 	home = position
 	facing = -1 if randf() < 0.5 else 1
@@ -212,6 +221,8 @@ func _visual() -> void:
 		sprite.modulate = Color(1.0 + k, 1.0, 1.0 - 0.5 * k)
 	else:
 		sprite.modulate = Color(1.15, 0.9, 0.85) if tier > 0 else Color.WHITE
+		if elite:
+			sprite.modulate = Color(1.4, 1.0, 0.6) if int(anim_t * 4.0) % 2 == 0 else Color(1.2, 0.8, 0.5)
 	queue_redraw()
 
 func _draw() -> void:

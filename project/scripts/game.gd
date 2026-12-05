@@ -5,6 +5,15 @@ const SAVE_PATH := "user://cinderdeep_save.json"
 const TILE := 16
 const CHUNK_H := 18
 
+const LdtkLoader := preload("res://scripts/ldtk_loader.gd")
+const BIOME_IDS := ["Crypt", "Ramparts"]   # LDtk level field "biome"
+
+## Abilities found in the world. Kept in the save between runs (Dead Cells rune style).
+const ABILITIES := {
+	"WallJump": {"name": "Cinder Claws", "desc": "Cling to walls and wall-jump.", "color": Color(0.36, 0.88, 0.69)},
+	"Dash": {"name": "Ember Dash", "desc": "Burst forward through the air. Smashes cracked walls.", "color": Color(1.0, 0.42, 0.23)},
+}
+
 const BIOMES := [
 	{"name": "Sunken Crypt", "music": "crypt", "clear": Color(0.07, 0.07, 0.11), "chunks": 5},
 	{"name": "Ember Ramparts", "music": "ramparts", "clear": Color(0.10, 0.05, 0.05), "chunks": 5},
@@ -44,10 +53,16 @@ const UNLOCKS := [
 	{"id": "flask3", "name": "Third Flask", "desc": "+1 more health flask", "cost": 45, "req": "flask2"},
 ]
 
-var save := {"unlocks": {}, "runs": 0, "wins": 0, "best_time": 0.0, "total_kills": 0}
+var save := {"unlocks": {}, "abilities": {}, "runs": 0, "wins": 0, "best_time": 0.0, "total_kills": 0}
 var run := {}
-var chunks := []           # parsed chunk templates
+var ldtk = null            # LdtkLoader with every level of res://levels/cinderdeep.ldtk
 var is_web := false
+## Debug hooks (level jump, F2-F4 keys, window.__cinder for the browser harness) exist only in debug builds
+## and in exports made with the custom feature "testhooks" (the "Web (test)" preset). Release builds have none.
+var debug_enabled := false
+var debug_level := ""      # ?level=<LDtk level identifier>  /  --level=<identifier>
+var debug_solo := false    # ?solo=1  /  --solo : load just that one room
+var debug_abilities := ""  # ?abilities=all|none  /  --abilities=all
 var safe := {"top": 0.0, "right": 0.0, "bottom": 0.0, "left": 0.0}
 var touch_mode := false
 var debug_param := ""
@@ -58,10 +73,24 @@ func _ready() -> void:
 	touch_mode = DisplayServer.is_touchscreen_available()
 	_setup_input()
 	load_save()
-	_load_chunks()
-	if is_web:
-		var q = JavaScriptBridge.eval("(new URLSearchParams(location.search)).get('debug') || ''")
-		debug_param = str(q) if q != null else ""
+	ldtk = LdtkLoader.new()
+	ldtk.load_project()
+	debug_enabled = OS.is_debug_build() or OS.has_feature("testhooks")
+	if debug_enabled:
+		if is_web:
+			debug_param = _query("debug")
+			debug_level = _query("level")
+			debug_solo = _query("solo") in ["1", "true", "yes"]
+			debug_abilities = _query("abilities")
+		for a in OS.get_cmdline_user_args():
+			if a.begins_with("--level="): debug_level = a.substr(8)
+			elif a == "--solo": debug_solo = true
+			elif a.begins_with("--abilities="): debug_abilities = a.substr(12)
+			elif a.begins_with("--debug="): debug_param = a.substr(8)
+		if debug_abilities == "all":
+			for k in ABILITIES: save["abilities"][k] = true
+		elif debug_abilities == "none":
+			save["abilities"] = {}
 	get_viewport().size_changed.connect(refresh_safe_area)
 	refresh_safe_area()
 
@@ -94,7 +123,9 @@ func _setup_input() -> void:
 	_key("skill", [KEY_K, KEY_V], [], [JOY_AXIS_TRIGGER_RIGHT, 1.0])
 	_key("heal", [KEY_Q, KEY_H], [JOY_BUTTON_LEFT_SHOULDER])
 	_key("interact", [KEY_E, KEY_F], [JOY_BUTTON_Y])
+	_key("dash", [KEY_I, KEY_N], [], [JOY_AXIS_TRIGGER_LEFT, 1.0])
 	_key("pause", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START])
+	_key("map", [KEY_M, KEY_TAB], [JOY_BUTTON_BACK])
 
 # ------------------------------------------------------------------ save
 func load_save() -> void:
@@ -118,8 +149,24 @@ func has_unlock(id: String) -> bool:
 	return save["unlocks"].has(id)
 
 func reset_save() -> void:
-	save = {"unlocks": {}, "runs": 0, "wins": 0, "best_time": 0.0, "total_kills": 0}
+	save = {"unlocks": {}, "abilities": {}, "runs": 0, "wins": 0, "best_time": 0.0, "total_kills": 0}
 	write_save()
+
+func has_ability(a: String) -> bool:
+	return save.get("abilities", {}).has(a)
+
+func grant_ability(a: String) -> bool:
+	if has_ability(a):
+		return false
+	if not save.has("abilities"):
+		save["abilities"] = {}
+	save["abilities"][a] = true
+	write_save()   # kept even if this run ends in death
+	return true
+
+func _query(k: String) -> String:
+	var q = JavaScriptBridge.eval("(new URLSearchParams(location.search)).get('%s') || ''" % k)
+	return str(q) if q != null else ""
 
 # ------------------------------------------------------------------ run
 func new_run() -> void:
@@ -131,6 +178,7 @@ func new_run() -> void:
 		"weapon": "spear" if has_unlock("start_spear") else "sword",
 		"skill": "bow" if has_unlock("start_bow") else "",
 		"kills": 0, "time": 0.0, "victory": false, "spent": 0,
+		"visited": {}, "variants": {}, "braziers": {}, "arrive": {}, "gates_opened": 0,
 	}
 	save["runs"] = int(save["runs"]) + 1
 	write_save()
@@ -138,40 +186,6 @@ func new_run() -> void:
 func add_embers(n: int) -> void:
 	run["embers"] = int(run["embers"]) + n
 	run["embers_total"] = int(run["embers_total"]) + n
-
-# ------------------------------------------------------------------ level chunks
-func _load_chunks() -> void:
-	var f := FileAccess.open("res://levels/chunks.txt", FileAccess.READ)
-	if f == null:
-		push_error("chunks.txt missing")
-		return
-	var cur = null
-	for raw in f.get_as_text().split("\n"):
-		var line: String = raw.strip_edges(false, true)
-		if line.begins_with(";"):
-			continue
-		if line.begins_with("@chunk"):
-			var parts := line.split(" ", false)
-			cur = {"name": parts[1], "biome": "any", "kind": "normal", "rows": []}
-			for p in parts.slice(2):
-				var kv := p.split("=")
-				if kv.size() == 2:
-					cur[kv[0]] = kv[1]
-			chunks.append(cur)
-		elif cur != null and line.length() > 0:
-			cur["rows"].append(line)
-	for c in chunks:
-		var w := 0
-		for r in c["rows"]:
-			w = maxi(w, r.length())
-		c["w"] = w
-
-func chunks_for(biome: int, kind: String) -> Array:
-	var out := []
-	for c in chunks:
-		if c["kind"] == kind and (c["biome"] == "any" or int(c["biome"]) == biome):
-			out.append(c)
-	return out
 
 # ------------------------------------------------------------------ web helpers
 func refresh_safe_area() -> void:
@@ -188,5 +202,5 @@ func refresh_safe_area() -> void:
 	safe = {"top": a[0] * scale, "right": a[1] * scale, "bottom": a[2] * scale, "left": a[3] * scale}
 
 func publish_debug(d: Dictionary) -> void:
-	if is_web:
+	if is_web and debug_enabled:
 		JavaScriptBridge.eval("window.__cinder=" + JSON.stringify(d) + ";")
