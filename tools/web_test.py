@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Load the web export in headless Chrome with an iPhone/iPad landscape viewport and touch
 emulation, tap through the menus, drive the player with multitouch, and capture screenshots.
+Needs the "Web (test)" export (custom feature "testhooks"); the release build exposes no hooks.
 Usage: python3 tools/web_test.py [base_url] [outdir]
 """
 import json, sys, time
@@ -39,6 +40,12 @@ def tap_btn(page, s):
     x, y = (bx + bw / 2) * k, (by + bh / 2) * k
     page.touchscreen.tap(x, y)
     return x, y
+
+def vis(iw, ih):
+    """Godot viewport size for a 480x270 base with stretch aspect 'expand'."""
+    if iw / ih >= 480 / 270:
+        return 270 * iw / ih, 270.0
+    return 480.0, 480 * ih / iw
 
 def touch(cdp, kind, points):
     cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
@@ -79,9 +86,8 @@ def run(device, query, tag, shots):
         time.sleep(1.2)
         s1 = state(page)
         # second finger: tap the JUMP button while still holding the stick (multitouch)
-        vk = ih / s0.get("vs", [0, 270])[1] if s0.get("vs") else ih / 270.0
-        vw = iw / (ih / 270.0)
-        jx = (vw - 12 - 82) * (ih / 270.0); jy = (270 - 12 - 20) * (ih / 270.0)
+        vw, vh = vis(iw, ih); kk = ih / vh
+        jx = (vw - 12 - 82) * kk; jy = (vh - 12 - 20) * kk
         touch(cdp, "touchStart", [{"x": sx + 48, "y": sy, "id": 0}, {"x": jx, "y": jy, "id": 1}])
         ys = []
         for _ in range(10):
@@ -92,7 +98,7 @@ def run(device, query, tag, shots):
         time.sleep(0.6)
         s_after_jump = state(page)
         # attack button (finger 2) with the stick held
-        ax = (vw - 12 - 30) * (ih / 270.0); ay = (270 - 12 - 32) * (ih / 270.0)
+        ax = (vw - 12 - 30) * kk; ay = (vh - 12 - 32) * kk
         for i in range(shots["attack_taps"]):
             touch(cdp, "touchStart", [{"x": sx + 48, "y": sy, "id": 0}, {"x": ax, "y": ay, "id": 2}])
             time.sleep(0.08)
@@ -117,8 +123,63 @@ def run(device, query, tag, shots):
         results.append(res)
         b.close()
 
+def vpt(iw, ih, vx, vy):
+    vw, vh = vis(iw, ih); k = ih / vh
+    return vx * k, vy * k
+
+def run_gate(device, tag):
+    """Touch-only Ember Dash test: spawn left of the R6 Breakable gate, push the stick (blocked), tap DASH,
+    check the gate breaks and the player gets through; then open the pause map with the pause button."""
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path="/usr/bin/google-chrome", headless=True,
+            args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"])
+        ctx = b.new_context(is_mobile=True, has_touch=True, **DEVICES[device])
+        page = ctx.new_page()
+        errors = []
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(BASE + "?level=R6_GateHall_A&abilities=all")
+        s = wait_scene(page, "world", 180)
+        time.sleep(1.5)
+        s0 = state(page)
+        iw = page.evaluate("innerWidth"); ih = page.evaluate("innerHeight")
+        vw, vh = vis(iw, ih)
+        cdp = ctx.new_cdp_session(page)
+        sx, sy = iw * 0.12, ih * 0.75
+        touch(cdp, "touchStart", [{"x": sx, "y": sy, "id": 0}])
+        for i in range(1, 9):
+            touch(cdp, "touchMove", [{"x": sx + i * 6, "y": sy, "id": 0}]); time.sleep(0.03)
+        time.sleep(1.0)
+        s_blocked = state(page)
+        page.screenshot(path=f"{OUT}/{tag}_gate_before.png")
+        dx, dy = vpt(iw, ih, vw - 12 - 24, vh - 12 - 134)
+        touch(cdp, "touchStart", [{"x": sx + 48, "y": sy, "id": 0}, {"x": dx, "y": dy, "id": 1}])
+        time.sleep(0.1)
+        touch(cdp, "touchMove", [{"x": sx + 48, "y": sy, "id": 0}])
+        time.sleep(0.25)
+        page.screenshot(path=f"{OUT}/{tag}_gate_dash.png")
+        time.sleep(1.2)
+        s_after = state(page)
+        touch(cdp, "touchEnd", [])
+        time.sleep(0.4)
+        page.screenshot(path=f"{OUT}/{tag}_gate_after.png")
+        # pause button (top-right, Godot Button) -> pause menu with the map
+        bx, by = vpt(iw, ih, vw - 32 + 13, 6 + 13)
+        page.touchscreen.tap(bx, by)
+        time.sleep(0.8)
+        s_pause = state(page)
+        page.screenshot(path=f"{OUT}/{tag}_pause_map.png")
+        res = {"device": device, "test": "dash_gate_touch", "start": s0, "stick_held_1s": s_blocked, "after_dash": s_after,
+               "blocked_by_gate": s_blocked["x"] - s0["x"] < 24, "passed_gate": s_after["x"] > s0["x"] + 60,
+               "pause_map_opened": (s_pause or {}).get("scene") == "paused", "console_errors": errors[:10]}
+        log(json.dumps(res, indent=1))
+        results.append(res)
+        b.close()
+
 if __name__ == "__main__":
     run("iphone", "", "iphone", {"attack_taps": 6, "extra_walk": 2.5})
     run("ipad10", "", "ipad", {"attack_taps": 4, "extra_walk": 4.0})
     run("ipad10", "?debug=boss", "boss", {"attack_taps": 4, "extra_walk": 3.0})
+    run_gate("iphone", "iphone")
+    run_gate("ipad10", "ipad")
     json.dump(results, open(f"{OUT}/results.json", "w"), indent=1)
